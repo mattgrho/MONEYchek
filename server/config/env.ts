@@ -12,9 +12,21 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   APP_BASE_URL: z.string().url().default('http://localhost:5000'),
 
-  DATABASE_URL: z.string().min(1).optional(),
-  TEST_DATABASE_URL: z.string().min(1).optional(),
-  MIGRATION_DATABASE_URL: z.string().min(1).optional(),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  TEST_DATABASE_URL: z
+    .string()
+    .min(1)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  MIGRATION_DATABASE_URL: z
+    .string()
+    .min(1)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 
   DEPLOYMENT_MODE: z.literal('single_company').default('single_company'),
   PRIMARY_ORGANIZATION_ID: z
