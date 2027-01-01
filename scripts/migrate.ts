@@ -5,14 +5,33 @@
  * explicit, human-triggered release step (`npm run db:migrate`).
  *
  * Connection resolution:
- *   - MIGRATION_DATABASE_URL when set (production release step)
+ *   - MIGRATION_DATABASE_URL when set and non-empty (production release step)
  *   - otherwise DATABASE_URL (development)
  *   - `--test` flag: TEST_DATABASE_URL, with guards against production targets
+ * Development loads `.env` when present; blank placeholder values are ignored.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+
+// Match the other operator scripts: load .env in development so the
+// documented `cp .env.example .env && npm run db:migrate` flow works.
+try {
+  if (fs.existsSync('.env') && process.env.NODE_ENV !== 'production') {
+    process.loadEnvFile('.env');
+  }
+} catch {
+  /* no .env file: fine */
+}
+
+/** Treat blank env values as unset so .env.example placeholders fall through. */
+function envUrl(name: string): string | undefined {
+  const value = process.env[name];
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
 
 const MIGRATIONS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -73,19 +92,19 @@ async function main() {
   const isTest = process.argv.includes('--test');
   let url: string | undefined;
   if (isTest) {
-    url = process.env.TEST_DATABASE_URL;
+    url = envUrl('TEST_DATABASE_URL');
     if (!url) throw new Error('TEST_DATABASE_URL is not set');
     if (process.env.NODE_ENV === 'production') {
       throw new Error('Refusing to run test migrations with NODE_ENV=production');
     }
-    if (url === process.env.DATABASE_URL || url === process.env.MIGRATION_DATABASE_URL) {
+    if (url === envUrl('DATABASE_URL') || url === envUrl('MIGRATION_DATABASE_URL')) {
       throw new Error('TEST_DATABASE_URL must not equal DATABASE_URL/MIGRATION_DATABASE_URL');
     }
     if (!isTestSafeUrl(url)) {
       throw new Error('TEST_DATABASE_URL must reference an explicitly test-named database');
     }
   } else {
-    url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
+    url = envUrl('MIGRATION_DATABASE_URL') ?? envUrl('DATABASE_URL');
     if (!url) throw new Error('Set MIGRATION_DATABASE_URL (or DATABASE_URL in development)');
   }
   const applied = await runMigrations(url);
